@@ -1310,7 +1310,7 @@ laravel queue:clear database --queue=emails
 
 Workers dispatch [events](events.md) as they process jobs, so you may record how long jobs take or report failed jobs to a service of your own. Both `queue.JobProcessed` and `queue.JobFailed` have a `Job` field of type `queue.JobInfo` describing the job: its `ID`, `Name`, `Connection`, `Queue`, and `Attempt` number, starting at 1.
 
-`JobProcessed` fires after every attempt with `Duration` and `Outcome`, which is one of `queue.Succeeded`, `queue.Released`, `queue.Deleted`, `queue.Debounced`, `queue.MissingModels`, `queue.Retrying`, or `queue.Failed`. A job the worker deleted because [a model's row was deleted](#models-in-jobs) reports `queue.MissingModels`, so you may count or alert on those jobs without failing them. For example, this listener logs a warning whenever a job takes longer than 30 seconds:
+`JobProcessed` fires after every attempt with `Duration` and `Outcome`, which is one of `queue.Succeeded`, `queue.Released`, `queue.Deleted`, `queue.Debounced`, `queue.MissingModels`, `queue.Retrying`, or `queue.Failed`. When the outcome is `queue.Retrying` or `queue.Failed`, it also provides the attempt's error in `Err`. A job the worker deleted because [a model's row was deleted](#models-in-jobs) reports `queue.MissingModels`, so you may count or alert on those jobs without failing them. For example, this listener logs a warning whenever a job takes longer than 30 seconds:
 
 ```go
 // listeners/warn_about_slow_jobs.go
@@ -1338,22 +1338,6 @@ func WarnAboutSlowJobs(ctx context.Context, e queue.JobProcessed) error {
 ```
 
 Register the listener in `listeners.All` with `laravel.Listen(WarnAboutSlowJobs)`. Nothing waits for these listeners, so the worker logs any error they return.
-
-When an attempt fails, `JobProcessed` also provides the job's error in `Err`, so you may see why a job is being retried before it fails for good. `Err` is nil unless the `Outcome` is `queue.Retrying` or `queue.Failed`:
-
-```go
-func LogRetries(ctx context.Context, e queue.JobProcessed) error {
-	if e.Outcome == queue.Retrying {
-		slog.InfoContext(ctx, "job will be retried",
-			"job", e.Job.Name,
-			"attempt", e.Job.Attempt,
-			"error", e.Err,
-		)
-	}
-
-	return nil
-}
-```
 
 `JobFailed` fires once a job fails permanently, after its `Failed` method has run. Because the worker already logs failed jobs, listen for `JobFailed` when you want custom alerting or metrics. Along with `Job`, it provides `Err`, which you may inspect with `errors.AsType` or `errors.Is`:
 
