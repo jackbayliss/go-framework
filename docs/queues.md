@@ -1339,6 +1339,22 @@ func WarnAboutSlowJobs(ctx context.Context, e queue.JobProcessed) error {
 
 Register the listener in `listeners.All` with `laravel.Listen(WarnAboutSlowJobs)`. Nothing waits for these listeners, so the worker logs any error they return.
 
+When an attempt fails, `JobProcessed` also provides the job's error in `Err`, so you may see why a job is being retried before it fails for good. `Err` is nil unless the `Outcome` is `queue.Retrying` or `queue.Failed`:
+
+```go
+func LogRetries(ctx context.Context, e queue.JobProcessed) error {
+	if e.Outcome == queue.Retrying {
+		slog.InfoContext(ctx, "job will be retried",
+			"job", e.Job.Name,
+			"attempt", e.Job.Attempt,
+			"error", e.Err,
+		)
+	}
+
+	return nil
+}
+```
+
 `JobFailed` fires once a job fails permanently, after its `Failed` method has run. Because the worker already logs failed jobs, listen for `JobFailed` when you want custom alerting or metrics. Along with `Job`, it provides `Err`, which you may inspect with `errors.AsType` or `errors.Is`:
 
 ```go
